@@ -474,3 +474,32 @@ jobs:
             CODE_SIGN_IDENTITY="" \
             build \
             | xcbeautify
+      # Unsigned output never goes through codesign, so an IPA is simply
+      # Payload/<app>.app inside a ZIP. Package it here so the run yields a
+      # downloadable artifact instead of a throwaway derived-data directory.
+      - name: Package unsigned IPA
+        working-directory: apps/ios/ios
+        env:
+          IPA_NAME: DSH-Remote-0.6.8-unsigned.ipa
+        run: |
+          set -euo pipefail
+          APP_PATH="build/Build/Products/Release-iphoneos/DSHRemote.app"
+          test -d "$APP_PATH" || { echo "::error::$APP_PATH is missing"; exit 1; }
+          test -d "$APP_PATH/PlugIns/HostAttentionWidget.appex" || {
+            echo "::error::HostAttentionWidget.appex is missing from the app"; exit 1;
+          }
+          rm -rf Payload
+          mkdir Payload
+          cp -a "$APP_PATH" Payload/
+          rm -f "$IPA_NAME"
+          zip -q -r -y "$IPA_NAME" Payload
+          ls -l "$IPA_NAME"
+          shasum -a 256 "$IPA_NAME"
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: dsh-remote-0.6.8-ios-unsigned
+          path: apps/ios/ios/DSH-Remote-0.6.8-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 7
